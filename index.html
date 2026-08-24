@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resi QR Code Generator</title>
+  <!-- Library QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: #f4f7f6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      background-color: #ffffff;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      width: 100%;
+      max-width: 450px;
+      text-align: center;
+    }
+
+    h2 {
+      margin-bottom: 20px;
+      color: #333;
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 600;
+      color: #555;
+      text-align: left;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100px;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      resize: vertical;
+      font-size: 14px;
+    }
+
+    .barcode-display {
+      margin: 20px 0;
+      padding: 20px;
+      border: 2px dashed #ddd;
+      border-radius: 8px;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #qrcode {
+      margin-bottom: 10px;
+    }
+
+    /* Memastikan gambar/canvas QR code tetap kotak dan rapi */
+    #qrcode img, #qrcode canvas {
+      display: block;
+      margin: 0 auto;
+    }
+
+    .resi-text {
+      font-weight: bold;
+      font-size: 16px;
+      color: #222;
+      margin-top: 8px;
+      word-break: break-all;
+    }
+
+    .info-counter {
+      font-size: 13px;
+      color: #777;
+      margin-top: 5px;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .btn-nav {
+      background-color: #007bff;
+      color: white;
+      flex: 1;
+    }
+
+    .btn-nav:hover {
+      background-color: #0056b3;
+    }
+
+    .btn-auto {
+      background-color: #28a745;
+      color: white;
+      flex: 1.2;
+    }
+
+    .btn-auto:hover {
+      background-color: #218838;
+    }
+
+    .btn-auto.active {
+      background-color: #dc3545;
+    }
+
+    button:disabled {
+      background-color: #ccc;
+      cursor: not-allowed;
+    }
+
+    .speed-control {
+      margin-top: 15px;
+      background-color: #f8f9fa;
+      padding: 12px;
+      border-radius: 6px;
+    }
+
+    .speed-control label {
+      text-align: center;
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+
+    .speed-input-group {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+    }
+
+    .speed-value {
+      font-weight: bold;
+      min-width: 45px;
+      color: #333;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h2>Resi QR Code Generator</h2>
+    
+    <!-- 1. Tempat Input Resi -->
+    <div class="form-group">
+      <label for="resiInput">Daftar Nomor Resi (1 resi per baris):</label>
+      <textarea id="resiInput" placeholder="Masukkan nomor resi di sini&#10;Contoh:&#10;RESI12345&#10;RESI67890&#10;RESI99999"></textarea>
+    </div>
+
+    <!-- 2. Hasil Generate QR Code (Kotak) -->
+    <div class="barcode-display">
+      <div id="qrcode"></div>
+      <div id="resiText" class="resi-text"></div>
+      <div id="counter" class="info-counter">0 / 0</div>
+    </div>
+
+    <!-- 3. Tombol Navigasi -->
+    <div class="controls">
+      <button id="btnPrev" class="btn-nav">Sebelumnya</button>
+      <button id="btnAuto" class="btn-auto">Auto Next</button>
+      <button id="btnNext" class="btn-nav">Selanjutnya</button>
+    </div>
+
+    <!-- 4. Pengatur Speed Auto -->
+    <div class="speed-control">
+      <label for="speedRange">Kecepatan Auto Next:</label>
+      <div class="speed-input-group">
+        <input type="range" id="speedRange" min="1" max="10" value="3" step="0.5">
+        <span id="speedValue" class="speed-value">3.0s</span>
+       
+      </div>
+      <h5>PamanCadel</h5>
+    </div>
+  </div>
+
+  <script>
+    // State management
+    let resiList = [];
+    let currentIndex = 0;
+    let autoInterval = null;
+    let qrCodeInstance = null;
+
+    // DOM Elements
+    const resiInput = document.getElementById('resiInput');
+    const qrcodeContainer = document.getElementById('qrcode');
+    const resiTextElement = document.getElementById('resiText');
+    const counterElement = document.getElementById('counter');
+    const btnPrev = document.getElementById('btnPrev');
+    const btnNext = document.getElementById('btnNext');
+    const btnAuto = document.getElementById('btnAuto');
+    const speedRange = document.getElementById('speedRange');
+    const speedValue = document.getElementById('speedValue');
+
+    // Inisialisasi instance QRCode
+    function initQRCode() {
+      qrcodeContainer.innerHTML = "";
+      qrCodeInstance = new QRCode(qrcodeContainer, {
+        width: 160,
+        height: 160,
+        colorDark : "#000000",
+        colorLight : "#ffffff",
+        correctLevel : QRCode.CorrectLevel.H
+      });
+    }
+
+    // Parse textarea input into array
+    function updateResiList() {
+      resiList = resiInput.value
+        .split('\n')
+        .map(item => item.trim())
+        .filter(item => item.length > 0);
+
+      if (currentIndex >= resiList.length) {
+        currentIndex = Math.max(0, resiList.length - 1);
+      }
+      
+      renderBarcode();
+    }
+
+    // Render current QR Code
+    function renderBarcode() {
+      if (resiList.length === 0) {
+        qrcodeContainer.style.display = 'none';
+        resiTextElement.textContent = '';
+        counterElement.textContent = '0 / 0';
+        return;
+      }
+
+      qrcodeContainer.style.display = 'block';
+      const currentResi = resiList[currentIndex];
+
+      if (!qrCodeInstance) {
+        initQRCode();
+      }
+
+      // Update isi QR Code & teks resi di bawahnya
+      qrCodeInstance.clear();
+      qrCodeInstance.makeCode(currentResi);
+      resiTextElement.textContent = currentResi;
+
+      counterElement.textContent = `${currentIndex + 1} / ${resiList.length}`;
+    }
+
+    // Navigation Actions
+    function nextResi() {
+      if (resiList.length === 0) return;
+      if (currentIndex < resiList.length - 1) {
+        currentIndex++;
+      } else {
+        currentIndex = 0; // Loop kembali ke awal
+      }
+      renderBarcode();
+    }
+
+    function prevResi() {
+      if (resiList.length === 0) return;
+      if (currentIndex > 0) {
+        currentIndex--;
+      } else {
+        currentIndex = resiList.length - 1;
+      }
+      renderBarcode();
+    }
+
+    function toggleAuto() {
+      if (autoInterval) {
+        stopAuto();
+      } else {
+        startAuto();
+      }
+    }
+
+    function startAuto() {
+      if (resiList.length === 0) return;
+      const intervalMs = parseFloat(speedRange.value) * 1000;
+      autoInterval = setInterval(nextResi, intervalMs);
+      btnAuto.textContent = "Stop Auto";
+      btnAuto.classList.add('active');
+    }
+
+    function stopAuto() {
+      if (autoInterval) {
+        clearInterval(autoInterval);
+        autoInterval = null;
+        btnAuto.textContent = "Auto Next";
+        btnAuto.classList.remove('active');
+      }
+    }
+
+    // Event Listeners
+    resiInput.addEventListener('input', updateResiList);
+    
+    btnNext.addEventListener('click', () => {
+      stopAuto();
+      nextResi();
+    });
+
+    btnPrev.addEventListener('click', () => {
+      stopAuto();
+      prevResi();
+    });
+
+    btnAuto.addEventListener('click', toggleAuto);
+
+    speedRange.addEventListener('input', (e) => {
+      const val = e.target.value;
+      speedValue.textContent = `${parseFloat(val).toFixed(1)}s`;
+      
+      if (autoInterval) {
+        stopAuto();
+        startAuto();
+      }
+    });
+
+    // Initial setup
+    initQRCode();
+    updateResiList();
+  </script>
+  
+</body>
+</html>
